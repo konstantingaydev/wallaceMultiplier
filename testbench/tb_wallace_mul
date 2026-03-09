@@ -1,0 +1,78 @@
+module tb_wallace_mul;
+parameter  CLK_PERIOD = 5;
+
+// --- 1. DUT Signals ---
+logic clk;
+logic rst_ni; 
+logic signed [31:0] a_i, b_i;
+logic signed [31:0] mul_o;
+logic overflow_o;
+
+wallace_mul_pipelined uut (
+    .clk_i(clk), 
+    .rst_ni(rst_ni),
+    .a_i(a_i),
+    .b_i(b_i),
+    .mul_o(mul_o),
+    .overflow_o(overflow_o)
+);
+
+initial begin
+     clk = 0;
+     forever #(CLK_PERIOD/2) clk = ~clk;
+end
+
+
+initial begin 
+    // --- Reset Phase ---
+    rst_ni = 0; // Assert reset
+    a_i = 32'b0;
+    b_i = 32'b0;
+    repeat (3) @(posedge clk);
+    rst_ni = 1; // Deassert reset
+    @(posedge clk); // Wait one cycle for reset to be gone
+    
+    // --- Test 1: 15 * 10 ---
+    a_i <= 32'd15;
+    b_i <= 32'd10;
+    // Wait 2 cycles for the result to come out of the pipeline
+    @(posedge clk);
+    @(posedge clk);
+    #1;
+    assert (mul_o == 32'd150) else $error("Test 1 Failed: 15*10, got %d", mul_o);
+    assert (overflow_o == 1'b0) else $error("Test 1 Overflow Failed");
+
+    // --- Test 2: -15 * 11 ---
+    @(posedge clk);
+    a_i <= -32'd15;
+    b_i <= 32'd11;
+    @(posedge clk);
+    @(posedge clk);
+    #1;
+    assert (mul_o == -32'd165) else $error("Test 2 Failed: -15*11, got %d", mul_o);
+    assert (overflow_o == 1'b0) else $error("Test 2 Overflow Failed");
+
+    // --- Test 3: 15 * -12 ---
+    @(posedge clk);
+    a_i <= 32'd15;
+    b_i <= -32'd12;
+    @(posedge clk);
+    @(posedge clk);
+    #1;
+    assert (mul_o == -32'd180) else $error("Test 3 Failed: 15*-12, got %d", mul_o);
+    assert (overflow_o == 1'b0) else $error("Test 3 Overflow Failed");
+
+    @(posedge clk);
+    $display("All tests passed!");
+    $finish;
+end
+
+
+initial begin
+    $monitor("Time %0t | clk: %b rst: %b | a_i: %d b_i: %d | mul_o: %d overflow: %b",
+             $time, clk, rst_ni, a_i, b_i, mul_o, overflow_o);
+    $shm_open("waves.shm");
+    $shm_probe("AC");
+end
+
+endmodule
